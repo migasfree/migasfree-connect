@@ -48,9 +48,9 @@ pytest
 pytest --cov=migasfree_connect tests/
 ```
 
-### Linting & Formatting
+### Linting, Formatting & Type Checking
 
-We use `ruff` for linting and formatting.
+We use `ruff` for linting/formatting and `mypy` for static type checking.
 
 ```bash
 # Lint code
@@ -58,6 +58,9 @@ ruff check .
 
 # Format code
 ruff format .
+
+# Type check
+mypy migasfree_connect
 
 # Enable pre-commit hooks (runs ruff + mypy before each commit)
 pre-commit install

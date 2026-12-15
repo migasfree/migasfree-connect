@@ -75,20 +75,24 @@ install.bat
 
 This will:
 
-- Install Python dependencies
-- Copy the script to `%PROGRAMDATA%\migasfree-connect`
-- Add the installation directory to your PATH
+- Install Python dependencies (`cryptography`, `requests`, `websockets`, `urllib3`)
+- Copy the entry script and `migasfree_connect` package to `%ProgramFiles%\migasfree-connect`
+- Add the installation directory to your system `PATH` (idempotently, preserving `REG_EXPAND_SZ`)
 
 #### Manual Installation
 
 1. Install Python 3.8+ from [python.org](https://www.python.org/downloads/)
-2. Install dependencies:
+2. Install from source (recommended):
+
+   ```cmd
+   pip install .
+   ```
+
+   Or install dependencies manually and copy both `migasfree-connect` and the `migasfree_connect\` package directory to a directory in your `PATH`:
 
    ```cmd
    pip install cryptography requests websockets urllib3
    ```
-
-3. Copy the script to a directory in your PATH
 
 #### Windows Uninstallation
 
@@ -157,21 +161,24 @@ migasfree-connect -t exec -e "uptime" -a CID-4 -m https://<FQDN>
 
 ### Options
 
-| Option              | Description                                        |
-| ------------------- | -------------------------------------------------- |
-| `user`              | Remote username (required for SSH/RDP)             |
-| `-t, --type`        | Service type: `ssh`, `vnc`, `rdp`, `exec`          |
-| `-a, --agent`       | Connect to a specific agent by ID                  |
-| `-m, --manager`     | Migasfree Manager URL                              |
-| `-p, --port`        | Local port to bind the tunnel (0 = automatic)      |
-| `-c, --command`     | Command to execute remotely (SSH type only)        |
-| `-e, --exec-command`| Command to execute remotely (Direct exec type)     |
+| Option                  | Description                                                               |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `user`                  | Remote username (required for SSH, optional for RDP)                      |
+| `-t, --type`            | Service type: `ssh`, `vnc`, `rdp`, `exec`                                 |
+| `-a, --agent`           | Connect to a specific agent by ID                                         |
+| `-m, --manager`         | Migasfree Manager URL                                                     |
+| `-p, --port`            | Local port to bind the tunnel (`0` = automatic)                           |
+| `-c, --command`         | Command to execute remotely (SSH type only)                               |
+| `-e, --exec-command`    | Command to execute remotely (Direct exec type)                            |
+| `--no-verify-hostname`  | Disable TLS hostname verification (requires trusted CA certificate)       |
+| `-v, --debug`           | Enable debug logging                                                      |
 
 ## Architecture
 
 Migasfree Connect has been refactored into a modular Python package for better maintainability and security.
 
-- **`migasfree_connect.auth`**: mTLS credential handling.
+- **`migasfree_connect.auth`**: mTLS credential handling and PKCS#12 extraction.
+- **`migasfree_connect.ssl_config`**: TLS 1.2+ context builder, `Verify_Hostname` enforcement, and CA pinning.
 - **`migasfree_connect.manager`**: Manager API client.
 - **`migasfree_connect.tunnel`**: WebSocket tunnel engine.
 - **`migasfree_connect.launcher`**: Client application launcher (Factory Pattern for multi-protocol support).
@@ -215,7 +222,7 @@ build.bat [VERSION]
 
 This creates a ZIP file in `dist/` containing:
 
-- `migasfree-connect` script
+- `migasfree-connect` script and `migasfree_connect/` package
 - `install.bat` and `uninstall.bat`
 - Documentation
 
