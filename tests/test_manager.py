@@ -1,7 +1,6 @@
 
 import sys
 import os
-import asyncio
 import unittest
 from unittest.mock import patch, MagicMock, AsyncMock
 
@@ -72,12 +71,20 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
     @patch('migasfree_connect.manager.ManagerClient.get_agents', new_callable=AsyncMock)
     async def test_select_agent_manual(self, mock_get_agents, mock_input):
         mock_get_agents.return_value = [
-            {"id": "1", "name": "Agent 1"},
-            {"id": "2", "name": "Agent 2"}
+            {"id": 1, "name": "Agent 1"},
+            {"id": 2, "name": "Agent 2"}
         ]
         
         agent = await self.client.select_agent()
         self.assertEqual(agent["name"], "Agent 2")
+
+    @patch('migasfree_connect.manager.ManagerClient.get_agents', new_callable=AsyncMock)
+    async def test_select_agent_cid_prefix(self, mock_get_agents):
+        mock_get_agents.return_value = [
+            {"id": "42", "name": "Agent 42"}
+        ]
+        agent = await self.client.select_agent("CID-42")
+        self.assertEqual(agent["name"], "Agent 42")
 
 if __name__ == '__main__':
     unittest.main()

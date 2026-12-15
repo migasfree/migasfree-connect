@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import sys
 import uuid
 from contextlib import suppress
@@ -41,9 +42,10 @@ async def execute_remote_command(
     if not agent:
         return 1
 
-    relay_url = agent.get('relay')
-    if not relay_url:
-        print('❌ Agent has no registered Relay URL')
+    try:
+        relay_url = engine.validate_relay_url(agent.get('relay'))
+    except ValueError as exc:
+        print(f'❌ {exc}')
         return 1
 
     exec_id = f'exec-{uuid.uuid4()}'
@@ -99,7 +101,7 @@ async def execute_remote_command(
             with suppress(Exception):
                 await ws.close()
 
-async def run_cli():
+async def run_cli() -> int:
     parser = argparse.ArgumentParser(description='Migasfree Connect - Multi-protocol Tunnel Client')
     parser.add_argument('user', nargs='?', help='User for SSH/RDP')
     parser.add_argument('-t', '--type', default='ssh', choices=['ssh', 'vnc', 'rdp', 'exec'], help='Service type')
@@ -115,8 +117,13 @@ async def run_cli():
         default=VERIFY_HOSTNAME,
         help='Disable TLS hostname verification (requires trusted CA certificate)',
     )
-    
+    parser.add_argument('-v', '--debug', action='store_true', help='Enable debug logging')
+
     args = parser.parse_args()
+    logging.basicConfig(
+        level=logging.DEBUG if args.debug else logging.WARNING,
+        format='%(levelname)s %(name)s: %(message)s',
+    )
     
     if args.type == 'ssh' and not args.user:
         parser.error('User required for SSH')
@@ -152,7 +159,7 @@ async def run_cli():
     finally:
         await engine.stop()
 
-def main():
+def main() -> None:
     try:
         sys.exit(asyncio.run(run_cli()))
     except KeyboardInterrupt:

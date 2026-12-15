@@ -69,7 +69,7 @@ sudo rpm -ivh migasfree-connect-*.rpm
 Download the Windows package and run the installer as Administrator:
 
 ```cmd
-cd migasfree-connect-1.0.0
+cd migasfree-connect-<VERSION>
 install.bat
 ```
 

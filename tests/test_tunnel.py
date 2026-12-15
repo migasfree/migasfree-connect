@@ -2,7 +2,6 @@
 import sys
 import os
 import unittest
-import asyncio
 import json
 from unittest.mock import patch, MagicMock, AsyncMock
 
@@ -138,6 +137,17 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         await self.engine.connect_relay("ws://relay", extra_headers={"X-Agent-ID": "1"})
         kwargs = mock_ws_connect.call_args.kwargs
         self.assertTrue("additional_headers" in kwargs or "extra_headers" in kwargs)
+
+    def test_validate_relay_url_warns_on_ws(self):
+        with self.assertLogs('migasfree_connect.tunnel', level='WARNING') as cm:
+            url = TunnelEngine.validate_relay_url('ws://relay.example.com/ws')
+        self.assertEqual(url, 'ws://relay.example.com/ws')
+        self.assertTrue(any('ws://' in msg for msg in cm.output))
+
+    def test_validate_relay_url_rejects_invalid_scheme(self):
+        for bad in ('', None, 'http://relay.example.com', 'wss://'):
+            with self.assertRaises(ValueError):
+                TunnelEngine.validate_relay_url(bad)
 
 if __name__ == '__main__':
     unittest.main()

@@ -7,6 +7,7 @@ import ssl
 import uuid
 from contextlib import suppress
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 
 import websockets
 from .ssl_config import SSLConfig
@@ -34,7 +35,7 @@ class TunnelEngine:
         key: Optional[str] = None,
         ca: Optional[str] = None,
         verify_hostname: bool = True,
-    ):
+    ) -> None:
         self.local_port = local_port
         self.service = service
         self.cert = cert
@@ -49,12 +50,24 @@ class TunnelEngine:
         self.relay_url: Optional[str] = None
         self.selected_agent: Optional[dict] = None
 
+    @staticmethod
+    def validate_relay_url(relay_url: Optional[str]) -> str:
+        """Validates relay WebSocket URL and warns on unencrypted ws:// scheme."""
+        if not isinstance(relay_url, str) or not relay_url:
+            raise ValueError('Agent has no registered Relay URL')
+        parsed = urlparse(relay_url)
+        if parsed.scheme not in ('ws', 'wss') or not parsed.netloc:
+            raise ValueError(f'Invalid relay WebSocket URL: {relay_url}')
+        if parsed.scheme == 'ws':
+            msg = 'Relay URL uses unencrypted ws:// scheme; traffic is not TLS-protected.'
+            logger.warning(msg)
+            print(f'⚠️  Warning: {msg}')
+        return relay_url
+
     async def start(self, agent: dict) -> None:
         """Starts the local TCP server."""
         self.selected_agent = agent
-        self.relay_url = agent.get('relay')
-        if not self.relay_url:
-            raise ValueError("Agent has no registered Relay URL")
+        self.relay_url = self.validate_relay_url(agent.get('relay'))
 
         self.server = await asyncio.start_server(
             self._handle_tcp_client,

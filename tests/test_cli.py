@@ -1,7 +1,6 @@
 
 import sys
 import os
-import asyncio
 import unittest
 import json
 from unittest.mock import patch, MagicMock, AsyncMock

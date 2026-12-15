@@ -1,7 +1,8 @@
+import asyncio
 import os
 import sys
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 # Add project root to path (required before project imports)
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +16,7 @@ from migasfree_connect.launcher import (  # noqa: E402
     SshLauncher,
     VncLauncher,
     execute_client,
+    execute_client_async,
 )
 
 
@@ -190,6 +192,26 @@ class TestExecuteClient(unittest.TestCase):
     def test_execute_client_binary_not_found(self, _mock_popen):
         exit_code = execute_client('vnc', 5901)
         self.assertEqual(exit_code, 1)
+
+
+class TestExecuteClientAsync(unittest.IsolatedAsyncioTestCase):
+
+    @patch('asyncio.create_subprocess_exec', new_callable=AsyncMock)
+    async def test_execute_client_async_ssh(self, mock_exec):
+        proc = MagicMock()
+        proc.wait = AsyncMock(return_value=0)
+        mock_exec.return_value = proc
+
+        exit_code = await execute_client_async('ssh', 1234, user='tux')
+        self.assertEqual(exit_code, 0)
+        mock_exec.assert_called_once()
+
+    async def test_execute_client_async_fallback_cancels_cleanly(self):
+        task = asyncio.create_task(execute_client_async('unknown', 9999))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        exit_code = await task
+        self.assertEqual(exit_code, 0)
 
 
 if __name__ == '__main__':
