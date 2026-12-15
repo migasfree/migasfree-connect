@@ -10,23 +10,39 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.8", "3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
 
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install .[dev]
 
+      - name: Verify non-editable package install
+        run: |
+          pip install --no-deps --force-reinstall .
+          python -c "import migasfree_connect.utils.crypto, migasfree_connect.ssl_config"
+
+      - name: Lint and typecheck (Python 3.11 on Linux)
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        run: |
+          ruff check .
+          mypy migasfree_connect
+
       - name: Run tests
         run: |
-          pytest --cov=migasfree_connect tests/
+          pytest --cov=migasfree_connect --cov-fail-under=80 tests/
 
   build-deb:
     needs: test
@@ -101,10 +117,8 @@ jobs:
           path: dist/
       - name: Test DEB Installation
         run: |
-          # python cryptography dependency
           sudo apt-get update
-          sudo apt-get install -y python3-cryptography
-          # Install generated package
+          # Install generated package (verifies DEBIAN/control dependencies)
           sudo apt-get install -y ./dist/*.deb
           # Verify installation works
           migasfree-connect --help
@@ -135,17 +149,18 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - name: Test Windows Extension (ZIP)
+      - name: Test Windows Extension (ZIP + install.bat)
         run: |
           Expand-Archive -Path (Get-ChildItem -Path dist/*.zip).FullName -DestinationPath test-install
           cd test-install
-          python -m pip install cryptography requests websockets urllib3
-          python migasfree-connect --help
+          cmd /c install.bat /S
+          cd ..
+          & "$env:ProgramFiles\migasfree-connect\migasfree-connect.bat" --help
 
   release:
     name: Create GitHub Release
     needs: [smoke-test-deb, smoke-test-rpm, smoke-test-windows]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-')
     runs-on: ubuntu-latest
     permissions:
       contents: write

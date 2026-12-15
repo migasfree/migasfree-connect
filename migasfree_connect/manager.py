@@ -49,7 +49,7 @@ class ManagerClient:
             verify_param: Union[str, bool] = self.ca if self.ca else True
             cert_param = (self.cert, self.key) if self.cert and self.key else None
 
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             resp = await loop.run_in_executor(
                 None,
                 self._get_agents_request,
@@ -61,6 +61,7 @@ class ManagerClient:
             return data.get('agents', [])
         except requests.RequestException as e:
             logger.error(f"Error contacting Manager: {e}")
+            print(f'❌ Error contacting Manager: {e}')
             return []
 
     async def select_agent(self, target_agent_id: Optional[str] = None) -> Optional[dict]:
@@ -74,7 +75,7 @@ class ManagerClient:
 
         # Direct selection
         if target_agent_id:
-            target = target_agent_id.replace('CID-', '')
+            target = target_agent_id[4:] if target_agent_id.startswith('CID-') else target_agent_id
             for agent in agents:
                 agent_id = str(agent['id'])
                 if target == agent_id or target_agent_id == agent_id:
@@ -95,17 +96,18 @@ class ManagerClient:
             services = agent.get('services', [])
             services_str = f' [{", ".join(services)}]' if services else ''
             print(f'   [{idx}] {agent["name"]}{services_str}')
-            print(f'       ID: {agent["id"][:24]}...')
+            print(f'       ID: {str(agent.get("id", ""))[:24]}...')
 
+        loop = asyncio.get_running_loop()
         while True:
             try:
-                selection = input(f'\n👉 Select an agent [1-{len(agents)}]: ').strip()
+                selection = (await loop.run_in_executor(None, input, f'\n👉 Select an agent [1-{len(agents)}]: ')).strip()
                 idx = int(selection) - 1
                 if 0 <= idx < len(agents):
                     agent = agents[idx]
                     print(f'✅ Selected: {agent["name"]}')
                     return agent
                 print('❌ Invalid number')
-            except (ValueError, KeyboardInterrupt):
+            except (ValueError, EOFError, KeyboardInterrupt):
                 print('\n❌ Cancelled or invalid input')
                 return None

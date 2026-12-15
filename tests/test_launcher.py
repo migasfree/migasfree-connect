@@ -39,6 +39,18 @@ class TestSshLauncher(unittest.TestCase):
         cmd = launcher.build_command()
         self.assertIsNone(cmd)
 
+    def test_build_command_rejects_option_injection_user(self):
+        for bad_user in ('-oProxyCommand=id', 'tux root'):
+            launcher = SshLauncher(1234, user=bad_user)
+            self.assertIsNone(launcher.build_command())
+
+    def test_build_command_inserts_end_of_options_marker(self):
+        launcher = SshLauncher(1234, user='tux')
+        cmd = launcher.build_command()
+        self.assertIsNotNone(cmd)
+        idx = cmd.index('--')
+        self.assertEqual(cmd[idx + 1], 'tux@127.0.0.1')
+
     def test_install_hint_linux(self):
         with patch('sys.platform', 'linux'):
             launcher = SshLauncher(1234, user='tux')

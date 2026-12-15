@@ -1,6 +1,6 @@
 Name:           migasfree-connect
 Version:        %{version}
-Release:        1%{?dist}
+Release:        %{?release_num}%{!?release_num:1}%{?dist}
 Summary:        Client for migasfree remote tunnel sessions
 
 License:        GPLv3
@@ -14,6 +14,7 @@ Requires:       python3
 Requires:       python3-websockets
 Requires:       python3-requests
 Requires:       python3-cryptography
+Requires:       python3-urllib3
 # Test dependencies
 #Requires:       python3-pytest
 #Requires:       python3-pytest-asyncio

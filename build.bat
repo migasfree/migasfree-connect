@@ -9,6 +9,7 @@ set "PROJECT_ROOT=%~dp0"
 REM Use version from argument, or fall back to pyproject.toml
 if not "%~1"=="" (
     set "VERSION=%~1"
+    if /i "!VERSION:~0,1!"=="v" set "VERSION=!VERSION:~1!"
     goto version_set
 )
 
@@ -38,7 +39,7 @@ set "BUILD_DIR=%DIST_DIR%\migasfree-connect-%VERSION%"
 if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
 mkdir "%BUILD_DIR%"
 
-echo [1/4] Generating entry point script...
+echo [1/5] Generating entry point script...
 (
     echo #!/usr/bin/python3
     echo from migasfree_connect.cli import main

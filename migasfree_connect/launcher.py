@@ -1,7 +1,9 @@
+import asyncio
 import subprocess
 import sys
 import time
 from abc import ABC, abstractmethod
+from contextlib import suppress
 from typing import ClassVar, Dict, List, Optional, Type
 
 
@@ -31,6 +33,10 @@ class SshLauncher(BaseLauncher):
         if not self.user:
             print('❌ User required for SSH')
             return None
+        if self.user.startswith('-') or any(ch.isspace() for ch in self.user):
+            print('❌ Invalid SSH username')
+            return None
+        known_hosts = 'NUL' if self.is_windows else '/dev/null'
         cmd = [
             'ssh',
             '-p',
@@ -38,7 +44,7 @@ class SshLauncher(BaseLauncher):
             '-o',
             'StrictHostKeyChecking=no',
             '-o',
-            'UserKnownHostsFile=/dev/null',
+            f'UserKnownHostsFile={known_hosts}',
             '-o',
             'LogLevel=ERROR',
             '-o',
@@ -51,6 +57,7 @@ class SshLauncher(BaseLauncher):
             'NoHostAuthenticationForLocalhost=yes',
             '-o',
             'CheckHostIP=no',
+            '--',
             f'{self.user}@127.0.0.1',
         ]
         if self.extra_command:
@@ -149,13 +156,58 @@ def execute_client(
     print(f'   Command: {" ".join(cmd)}\n')
     print('=' * 70)
 
+    process: Optional[subprocess.Popen] = None
     try:
         process = subprocess.Popen(cmd)
         return process.wait()
     except KeyboardInterrupt:
         print('\n⚠️  Connection interrupted by user')
-        process.terminate()
+        if process is not None:
+            process.terminate()
+            with suppress(Exception):
+                process.wait(timeout=5)
         return 1
+    except FileNotFoundError:
+        print(f'❌ Client {service.upper()} not found')
+        print(launcher.install_hint())
+        return 1
+
+
+async def execute_client_async(
+    service: str,
+    local_port: int,
+    user: Optional[str] = None,
+    extra_command: Optional[List[str]] = None,
+) -> int:
+    """Async execution of the protocol client so Ctrl+C / cancellation terminates cleanly."""
+    launcher = LauncherFactory.resolve(service, local_port, user, extra_command)
+    if isinstance(launcher, FallbackLauncher):
+        print('⚠️  Service has no predefined client')
+        print(f'   Tunnel available at localhost:{local_port}')
+        print('   Press Ctrl+C to close...')
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            pass
+        return 0
+
+    cmd = launcher.build_command()
+    if cmd is None:
+        return 1
+
+    print(f'   Command: {" ".join(cmd)}\n')
+    print('=' * 70)
+
+    process: Optional[asyncio.subprocess.Process] = None
+    try:
+        process = await asyncio.create_subprocess_exec(*cmd)
+        return await process.wait()
+    except asyncio.CancelledError:
+        if process is not None and process.returncode is None:
+            process.terminate()
+            with suppress(Exception):
+                await asyncio.wait_for(process.wait(), timeout=5)
+        raise
     except FileNotFoundError:
         print(f'❌ Client {service.upper()} not found')
         print(launcher.install_hint())

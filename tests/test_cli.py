@@ -78,7 +78,7 @@ class TestCLI(unittest.IsolatedAsyncioTestCase):
     @patch('migasfree_connect.cli.check_credentials')
     @patch('migasfree_connect.cli.ManagerClient.select_agent', new_callable=AsyncMock)
     @patch('migasfree_connect.cli.TunnelEngine.start', new_callable=AsyncMock)
-    @patch('migasfree_connect.cli.execute_client')
+    @patch('migasfree_connect.cli.execute_client_async', new_callable=AsyncMock)
     @patch('migasfree_connect.cli.TunnelEngine.stop', new_callable=AsyncMock)
     async def test_run_cli_ssh(self, mock_stop, mock_exec_client, mock_start, mock_select, mock_creds, mock_args):
         # Setup mocks

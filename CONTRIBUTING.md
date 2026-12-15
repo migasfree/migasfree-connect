@@ -22,7 +22,6 @@ Please be respectful and professional in all interactions.
 ### Requirements
 
 * Python 3.8+
-* OpenSSL (for certificate handling)
 
 ### Installation
 

@@ -69,16 +69,20 @@ class TunnelEngine:
     async def stop(self) -> None:
         """Stops the engine and closes all connections."""
         self.active = False
-        for tunnel_id, conn in list(self.active_connections.items()):
-            for task in conn.get('tasks', []):
+        for _tunnel_id, conn in list(self.active_connections.items()):
+            tasks = conn.get('tasks', [])
+            for task in tasks:
                 if not task.done():
                     task.cancel()
-            
+            if tasks:
+                with suppress(Exception):
+                    await asyncio.gather(*tasks, return_exceptions=True)
+
             ws = conn.get('ws')
             if ws:
                 with suppress(Exception):
                     await ws.close()
-            
+
             writer = conn.get('writer')
             if writer:
                 with suppress(Exception):
@@ -156,7 +160,11 @@ class TunnelEngine:
 
             # Protocol handshake
             await ws.send(json.dumps({'type': 'connect_client', 'mode': 'tcp_tunnel'}))
-            await asyncio.wait_for(ws.recv(), timeout=10)
+            connect_ack_raw = await asyncio.wait_for(ws.recv(), timeout=10)
+            connect_ack = json.loads(connect_ack_raw)
+            if connect_ack.get('type') == 'error':
+                logger.error(f"Relay connection rejected: {connect_ack.get('message')}")
+                return
 
             await ws.send(json.dumps({
                 'type': 'start_tcp_tunnel',
@@ -172,18 +180,23 @@ class TunnelEngine:
                 logger.error(f"Error starting tunnel: {resp_data.get('message')}")
                 return
 
-            async def tcp_to_ws():
+            async def tcp_to_ws() -> None:
                 try:
                     while self.active:
                         data = await reader.read(BUFFER_SIZE)
-                        if not data: break
+                        if not data:
+                            break
                         await ws.send(json.dumps({'type': 'tunnel_data', 'tunnel_id': tunnel_id, 'data': data.hex()}))
-                except Exception: pass
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.debug(f'tcp_to_ws ended ({tunnel_id}): {exc}')
 
-            async def ws_to_tcp():
+            async def ws_to_tcp() -> None:
                 try:
                     async for msg in ws:
-                        if not self.active: break
+                        if not self.active:
+                            break
                         message = json.loads(msg)
                         if message.get('type') == 'tunnel_data':
                             data_hex = message.get('data', '')
@@ -192,12 +205,19 @@ class TunnelEngine:
                                 await writer.drain()
                         elif message.get('type') == 'tunnel_closed':
                             break
-                except Exception: pass
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.debug(f'ws_to_tcp ended ({tunnel_id}): {exc}')
 
-            task_tcp = asyncio.ensure_future(tcp_to_ws())
-            task_ws = asyncio.ensure_future(ws_to_tcp())
+            task_tcp = asyncio.create_task(tcp_to_ws())
+            task_ws = asyncio.create_task(ws_to_tcp())
             self.active_connections[tunnel_id] = {'ws': ws, 'writer': writer, 'tasks': [task_tcp, task_ws]}
-            await asyncio.gather(task_tcp, task_ws, return_exceptions=True)
+            _done, pending = await asyncio.wait({task_tcp, task_ws}, return_when=asyncio.FIRST_COMPLETED)
+            for pending_task in pending:
+                pending_task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
 
         except Exception as e:
             if self.active: logger.error(f"Tunnel error: {e}")

@@ -8,7 +8,7 @@ from contextlib import suppress
 from typing import Optional
 
 from .auth import check_credentials
-from .launcher import execute_client
+from .launcher import execute_client_async
 from .manager import ManagerClient
 from .ssl_config import to_bool
 from .tunnel import TunnelEngine
@@ -144,12 +144,9 @@ async def run_cli():
 
     try:
         await engine.start(agent)
-
-        loop = asyncio.get_running_loop()
-        exit_code = await loop.run_in_executor(
-            None, execute_client, args.type, engine.local_port, args.user, [args.command] if args.command else None
+        exit_code = await execute_client_async(
+            args.type, engine.local_port, args.user, [args.command] if args.command else None
         )
-        
         print(f'\n✅ Session {args.type.upper()} finished')
         return exit_code
     finally:

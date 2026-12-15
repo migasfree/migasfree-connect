@@ -1,72 +1,80 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 PROJECT_ROOT=$(pwd)
-# Use version from argument, or fall back to pyproject.toml
-if [ -n "$1" ]
-then
-    VERSION=${1#v}
+if [ -n "${1:-}" ]; then
+    RAW_VERSION="${1#v}"
 else
-    VERSION=$(grep -m1 '^version' pyproject.toml | sed 's/version = "\(.*\)"/\1/')
+    RAW_VERSION=$(python3 -c "import re; text = open('pyproject.toml').read(); m = re.search(r'^version\s*=\s*[\"\x27]([^\"\x27]+)[\"\x27]', text, re.M); print(m.group(1) if m else '')")
 fi
+
+if [ -z "$RAW_VERSION" ]; then
+    echo "ERROR: Could not determine version." >&2
+    exit 1
+fi
+
+DEB_VERSION="${RAW_VERSION/-/\~}"
+RPM_VERSION="${RAW_VERSION%%-*}"
+if [[ "$RAW_VERSION" == *-* ]]; then
+    RPM_RELEASE="0.1.${RAW_VERSION#*-}"
+else
+    RPM_RELEASE="1"
+fi
+
 DEB_DIR="packaging/deb"
 RPM_DIR="packaging/rpm"
 DIST_DIR="dist"
+STAGING_DIR=$(mktemp -d)
+trap 'rm -rf "$STAGING_DIR"' EXIT
 
-echo "Building version $VERSION..."
-mkdir -p $DIST_DIR
-
-# Update Debian Control File Version
-sed -i "s/^Version: .*/Version: $VERSION/" $DEB_DIR/DEBIAN/control
+echo "Building version $RAW_VERSION..."
+mkdir -p "$DIST_DIR"
 
 # --- BUILD DEB ---
 echo "--- Building DEB Package ---"
-if command -v dpkg-deb >/dev/null 2>&1
-then
-    # Create directories
-    mkdir -p $DEB_DIR/usr/bin
-    mkdir -p $DEB_DIR/usr/lib/python3/dist-packages/migasfree_connect
+if command -v dpkg-deb >/dev/null 2>&1; then
+    DEB_STAGE="$STAGING_DIR/deb"
+    mkdir -p "$DEB_STAGE/DEBIAN" "$DEB_STAGE/usr/bin" "$DEB_STAGE/usr/lib/python3/dist-packages/migasfree_connect"
+    cp "$DEB_DIR/DEBIAN/control" "$DEB_STAGE/DEBIAN/control"
+    sed -i "s/^Version: .*/Version: $DEB_VERSION/" "$DEB_STAGE/DEBIAN/control"
 
-    # Generate entry point wrapper instead of the legacy script
-    cat <<EOF > $DEB_DIR/usr/bin/migasfree-connect
+    cat <<EOF > "$DEB_STAGE/usr/bin/migasfree-connect"
 #!/usr/bin/python3
 from migasfree_connect.cli import main
 if __name__ == "__main__":
     main()
 EOF
-    cp -r migasfree_connect/* $DEB_DIR/usr/lib/python3/dist-packages/migasfree_connect/
+    cp -r migasfree_connect/* "$DEB_STAGE/usr/lib/python3/dist-packages/migasfree_connect/"
+    find "$DEB_STAGE" -name "__pycache__" -type d -exec rm -rf {} +
 
-    chmod 755 $DEB_DIR/usr/bin/migasfree-connect
-
-    # Build
-    dpkg-deb --build $DEB_DIR $DIST_DIR
+    chmod 755 "$DEB_STAGE/usr/bin/migasfree-connect"
+    dpkg-deb --root-owner-group --build "$DEB_STAGE" "$DIST_DIR"
 else
     echo "dpkg-deb not found. Skipping DEB build."
 fi
 
 # --- BUILD RPM ---
 echo "--- Building RPM Package ---"
-# Check if rpmbuild exists
-if command -v rpmbuild >/dev/null 2>&1
-then
-    # Create structure
-    mkdir -p $RPM_DIR/{SOURCES,BUILD,RPMS,SRPMS}
+if command -v rpmbuild >/dev/null 2>&1; then
+    RPM_STAGE="$STAGING_DIR/rpm"
+    mkdir -p "$RPM_STAGE"/{SOURCES,BUILD,RPMS,SRPMS}
 
-    # Create source tarball
-    TAR_DIR="migasfree-connect-$VERSION"
-    mkdir -p "/tmp/$TAR_DIR"
-    cp -r migasfree_connect pyproject.toml "/tmp/$TAR_DIR/"
-    tar czf "$RPM_DIR/SOURCES/migasfree-connect-$VERSION.tar.gz" -C /tmp "$TAR_DIR"
-    rm -rf "/tmp/$TAR_DIR"
-    
-    # Build
-    rpmbuild --define "_topdir $PROJECT_ROOT/$RPM_DIR" --define "version $VERSION" -bb $RPM_DIR/SPECS/migasfree-connect.spec
-    
-    # Copy to dist
-    cp $RPM_DIR/RPMS/noarch/*.rpm $DIST_DIR/
+    TAR_DIR="migasfree-connect-$RPM_VERSION"
+    mkdir -p "$STAGING_DIR/$TAR_DIR"
+    cp -r migasfree_connect pyproject.toml "$STAGING_DIR/$TAR_DIR/"
+    find "$STAGING_DIR/$TAR_DIR" -name "__pycache__" -type d -exec rm -rf {} +
+    tar czf "$RPM_STAGE/SOURCES/migasfree-connect-$RPM_VERSION.tar.gz" -C "$STAGING_DIR" "$TAR_DIR"
+
+    rpmbuild \
+        --define "_topdir $RPM_STAGE" \
+        --define "version $RPM_VERSION" \
+        --define "release_num $RPM_RELEASE" \
+        -bb "$PROJECT_ROOT/$RPM_DIR/SPECS/migasfree-connect.spec"
+
+    cp "$RPM_STAGE"/RPMS/noarch/*.rpm "$DIST_DIR/"
 else
     echo "rpmbuild not found. Skipping RPM build."
 fi
 
 echo "✅ Build complete. Packages in $DIST_DIR/"
-ls -l $DIST_DIR/
+ls -l "$DIST_DIR/"
