@@ -11,6 +11,7 @@ sys.path.insert(0, project_root)
 
 from migasfree_connect.manager import ManagerClient  # noqa: E402
 
+
 class TestManagerClient(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.manager_url = "https://manager.example.com"
