@@ -8,6 +8,7 @@ __pycache__/
 *.noarch.rpm
 role_audit_report.md
 venv/
+.venv/
 .coverage
 packaging/deb/usr/
 packaging/rpm/BUILD
