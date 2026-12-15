@@ -59,8 +59,8 @@ Issues = "https://github.com/migasfree/migasfree-connect/issues"
 [project.scripts]
 migasfree-connect = "migasfree_connect.cli:main"
 
-[tool.setuptools]
-packages = ["migasfree_connect"]
+[tool.setuptools.packages.find]
+include = ["migasfree_connect*"]
 
 [tool.setuptools.package-data]
 migasfree_connect = ["py.typed"]

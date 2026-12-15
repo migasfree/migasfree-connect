@@ -4,8 +4,11 @@ REM Run this script as Administrator
 
 setlocal EnableDelayedExpansion
 
-set "INSTALL_DIR=%PROGRAMDATA%\migasfree-connect"
+set "INSTALL_DIR=%ProgramFiles%\migasfree-connect"
 set "SCRIPT_NAME=migasfree-connect"
+set "SILENT=0"
+if /i "%~1"=="/S" set "SILENT=1"
+if /i "%~1"=="--silent" set "SILENT=1"
 
 echo.
 echo ==========================================
@@ -18,7 +21,7 @@ net session >nul 2>&1
 if %errorlevel% neq 0 (
     echo ERROR: This script requires Administrator privileges.
     echo Right-click and select "Run as administrator".
-    pause
+    if "%SILENT%"=="0" pause
     exit /b 1
 )
 
@@ -27,7 +30,7 @@ python --version >nul 2>&1
 if %errorlevel% neq 0 (
     echo ERROR: Python is not installed or not in PATH.
     echo Please install Python 3.8+ from https://www.python.org/downloads/
-    pause
+    if "%SILENT%"=="0" pause
     exit /b 1
 )
 
@@ -37,10 +40,10 @@ echo       Python %PYTHON_VERSION% found.
 
 echo.
 echo [2/4] Installing Python dependencies...
-pip install --upgrade requests websockets urllib3
+pip install --upgrade cryptography requests websockets urllib3
 if %errorlevel% neq 0 (
     echo ERROR: Failed to install dependencies.
-    pause
+    if "%SILENT%"=="0" pause
     exit /b 1
 )
 
@@ -49,22 +52,37 @@ echo [3/4] Creating installation directory...
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
 echo.
-echo [4/4] Copying connect script...
+echo [4/4] Copying connect script and package...
 copy /Y "%~dp0%SCRIPT_NAME%" "%INSTALL_DIR%\%SCRIPT_NAME%.py" >nul
 if %errorlevel% neq 0 (
     echo ERROR: Failed to copy script.
-    pause
+    if "%SILENT%"=="0" pause
+    exit /b 1
+)
+
+if not exist "%~dp0migasfree_connect" (
+    echo ERROR: migasfree_connect package directory not found alongside installer.
+    if "%SILENT%"=="0" pause
+    exit /b 1
+)
+if exist "%INSTALL_DIR%\migasfree_connect" rmdir /s /q "%INSTALL_DIR%\migasfree_connect"
+xcopy /E /I /Y "%~dp0migasfree_connect" "%INSTALL_DIR%\migasfree_connect" >nul
+if %errorlevel% neq 0 (
+    echo ERROR: Failed to copy migasfree_connect package.
+    if "%SILENT%"=="0" pause
     exit /b 1
 )
 
 REM Create batch wrapper for easy execution
-echo @echo off > "%INSTALL_DIR%\%SCRIPT_NAME%.bat"
-echo python "%%~dp0%SCRIPT_NAME%.py" %%* >> "%INSTALL_DIR%\%SCRIPT_NAME%.bat"
+(
+    echo @echo off
+    echo python "%%~dp0%SCRIPT_NAME%.py" %%*
+) > "%INSTALL_DIR%\%SCRIPT_NAME%.bat"
 
-REM Add to PATH if not already there
+REM Add to Machine PATH idempotently without truncating
 echo.
 echo Adding to PATH...
-setx PATH "%PATH%;%INSTALL_DIR%" /M >nul 2>&1
+powershell -NoProfile -Command "$dir = '%INSTALL_DIR%'; $p = [Environment]::GetEnvironmentVariable('Path', 'Machine'); $parts = @(); if ($p) { $parts = $p.Split(';') | Where-Object { $_ -and $_.TrimEnd('\') -ne $dir.TrimEnd('\') } }; $parts += $dir; [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'Machine')" >nul 2>&1
 if %errorlevel% equ 0 (
     echo       Added %INSTALL_DIR% to system PATH.
 ) else (
@@ -83,4 +101,4 @@ echo   migasfree-connect -t ssh -a CID-123 -m https://your-server root
 echo.
 echo NOTE: You may need to restart your terminal for PATH changes to take effect.
 echo.
-pause
+if "%SILENT%"=="0" pause

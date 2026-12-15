@@ -1,5 +1,7 @@
 import getpass
+import os
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Optional, Tuple
 from urllib.parse import urlparse
@@ -16,16 +18,31 @@ def check_credentials(
         parsed = urlparse(manager_url)
         fqdn = parsed.hostname or ''
     except ValueError:
+        parsed = None
         fqdn = ''
 
-    if manager_url == 'https://':
+    if (
+        parsed is None
+        or parsed.scheme not in ('http', 'https')
+        or not fqdn
+        or fqdn in ('.', '..')
+        or '/' in fqdn
+        or '\\' in fqdn
+    ):
         print('❌ Invalid Manager URL. Please provide a valid URL.')
         print('   Example: migasfree-connect -a CID-4 -t ssh -m https://<FQDN> <user>')
         sys.exit(1)
 
-    home = Path.home()
-    cert_dir = home / '.migasfree-connect' / fqdn
-    cert_dir.mkdir(parents=True, exist_ok=True)
+    base_dir = Path.home() / '.migasfree-connect'
+    cert_dir = base_dir / fqdn
+    if base_dir.resolve() not in cert_dir.resolve().parents:
+        print('❌ Invalid Manager hostname.')
+        sys.exit(1)
+
+    cert_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == 'posix':
+        with suppress(OSError):
+            os.chmod(cert_dir, 0o700)
 
     cert_file = cert_dir / 'cert.pem'
     key_file = cert_dir / 'key.pem'
@@ -49,21 +66,29 @@ def check_credentials(
 
     try:
         p12_data = p12_file.read_bytes()
-        p12 = load_pkcs12(p12_data, password.encode())
+        p12 = load_pkcs12(p12_data, password.encode() if password else None)
+
+        if not p12.cert or not p12.key:
+            print('❌ Invalid .p12 file: missing client certificate or private key.')
+            sys.exit(1)
 
         # Extract client certificate
-        if p12.cert:
-            cert_pem = p12.cert.certificate.public_bytes(serialization.Encoding.PEM)
-            cert_file.write_bytes(cert_pem)
+        cert_pem = p12.cert.certificate.public_bytes(serialization.Encoding.PEM)
+        cert_file.write_bytes(cert_pem)
 
-        # Extract private key
-        if p12.key:
-            key_pem = p12.key.private_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PrivateFormat.TraditionalOpenSSL,
-                encryption_algorithm=serialization.NoEncryption(),
-            )
-            key_file.write_bytes(key_pem)
+        # Extract private key with restricted permissions
+        key_pem = p12.key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.TraditionalOpenSSL,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        if os.name == 'posix':
+            with suppress(OSError):
+                key_file.touch(mode=0o600, exist_ok=True)
+        key_file.write_bytes(key_pem)
+        if os.name == 'posix':
+            with suppress(OSError):
+                os.chmod(key_file, 0o600)
 
         # Extract CA certificates (optional)
         if p12.additional_certs:

@@ -1,13 +1,12 @@
 
 import asyncio
+import inspect
 import json
 import logging
 import ssl
-import subprocess
-import sys
 import uuid
 from contextlib import suppress
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Optional
 
 import websockets
 from .ssl_config import SSLConfig
@@ -62,6 +61,8 @@ class TunnelEngine:
             '127.0.0.1',
             self.local_port,
         )
+        if self.local_port == 0 and self.server.sockets:
+            self.local_port = self.server.sockets[0].getsockname()[1]
         self.active = True
         print(f'✅ Tunnel listening on port {self.local_port}')
 
@@ -90,8 +91,9 @@ class TunnelEngine:
             await self.server.wait_closed()
             print('🔌 Tunnel closed')
 
-    def _get_ssl_context(self) -> Optional[ssl.SSLContext]:
-        if not self.relay_url or not self.relay_url.startswith('wss://'):
+    def _get_ssl_context(self, relay_url: Optional[str] = None) -> Optional[ssl.SSLContext]:
+        target_url = relay_url if relay_url is not None else self.relay_url
+        if not target_url or not target_url.startswith('wss://'):
             return None
 
         ssl_config = SSLConfig(
@@ -102,36 +104,59 @@ class TunnelEngine:
         )
         return ssl_config.context
 
+    @staticmethod
+    def _is_ws_open(ws: Any) -> bool:
+        open_attr = getattr(ws, 'open', None)
+        if isinstance(open_attr, bool):
+            return open_attr
+        state = getattr(ws, 'state', None)
+        return getattr(state, 'name', None) == 'OPEN'
+
+    async def connect_relay(
+        self,
+        relay_url: str,
+        extra_headers: Optional[Dict[str, str]] = None,
+        timeout: float = 5.0,
+    ) -> Any:
+        """Opens a WebSocket connection to the Relay server with compatible header kwargs."""
+        connect_kwargs: Dict[str, Any] = WEBSOCKET_CONFIG.copy()
+        ssl_ctx = self._get_ssl_context(relay_url)
+        if ssl_ctx:
+            connect_kwargs['ssl'] = ssl_ctx
+
+        if extra_headers:
+            try:
+                params = inspect.signature(websockets.connect).parameters
+                header_key = 'additional_headers' if 'additional_headers' in params else 'extra_headers'
+            except (TypeError, ValueError):
+                header_key = 'extra_headers'
+            connect_kwargs[header_key] = extra_headers
+
+        try:
+            return await asyncio.wait_for(websockets.connect(relay_url, **connect_kwargs), timeout=timeout)
+        except TypeError as e:
+            if extra_headers and 'extra_headers' in str(e) and 'extra_headers' in connect_kwargs:
+                del connect_kwargs['extra_headers']
+                connect_kwargs['additional_headers'] = extra_headers
+                return await asyncio.wait_for(websockets.connect(relay_url, **connect_kwargs), timeout=timeout)
+            raise
+
     async def _handle_tcp_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         tunnel_id = f'cli-{uuid.uuid4()}'
         ws = None
         try:
-            extra_headers = {}
-            if self.selected_agent:
-                extra_headers['X-Agent-ID'] = self.selected_agent['id']
-                if 'server_ip' in self.selected_agent:
-                    extra_headers['X-Server-IP'] = self.selected_agent['server_ip']
+            if not self.relay_url or not self.selected_agent:
+                raise ValueError('TunnelEngine is not started with a valid agent/relay')
 
-            connect_kwargs = WEBSOCKET_CONFIG.copy()
-            ssl_ctx = self._get_ssl_context()
-            if ssl_ctx:
-                connect_kwargs['ssl'] = ssl_ctx
+            extra_headers = {'X-Agent-ID': str(self.selected_agent['id'])}
+            if 'server_ip' in self.selected_agent:
+                extra_headers['X-Server-IP'] = self.selected_agent['server_ip']
 
-            # Connection logic with fallback for websockets versions
-            try:
-                connect_kwargs['extra_headers'] = extra_headers
-                ws = await asyncio.wait_for(websockets.connect(self.relay_url, **connect_kwargs), timeout=5)
-            except TypeError as e:
-                if 'extra_headers' in str(e):
-                    del connect_kwargs['extra_headers']
-                    connect_kwargs['additional_headers'] = extra_headers
-                    ws = await asyncio.wait_for(websockets.connect(self.relay_url, **connect_kwargs), timeout=5)
-                else:
-                    raise
+            ws = await self.connect_relay(self.relay_url, extra_headers=extra_headers)
 
             # Protocol handshake
             await ws.send(json.dumps({'type': 'connect_client', 'mode': 'tcp_tunnel'}))
-            await ws.recv()
+            await asyncio.wait_for(ws.recv(), timeout=10)
 
             await ws.send(json.dumps({
                 'type': 'start_tcp_tunnel',
@@ -180,7 +205,7 @@ class TunnelEngine:
             self.active_connections.pop(tunnel_id, None)
             if ws:
                 with suppress(Exception):
-                    if hasattr(ws, 'open') and ws.open:
+                    if self._is_ws_open(ws):
                         await ws.send(json.dumps({'type': 'close_tunnel', 'tunnel_id': tunnel_id}))
                     await ws.close()
             with suppress(Exception):

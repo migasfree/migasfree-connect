@@ -109,5 +109,35 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             self.engine._get_ssl_context()
 
+    async def test_start_ephemeral_port_updates_local_port(self):
+        engine = TunnelEngine(local_port=0, service="ssh")
+        await engine.start({"id": "agent1", "relay": "ws://relay"})
+        try:
+            self.assertGreater(engine.local_port, 0)
+            self.assertLessEqual(engine.local_port, 65535)
+        finally:
+            await engine.stop()
+
+    def test_is_ws_open_legacy_and_v14(self):
+        legacy_open = MagicMock(open=True)
+        legacy_closed = MagicMock(open=False)
+        self.assertTrue(TunnelEngine._is_ws_open(legacy_open))
+        self.assertFalse(TunnelEngine._is_ws_open(legacy_closed))
+
+        v14_open = MagicMock(spec=['state'])
+        v14_open.state = MagicMock()
+        v14_open.state.name = 'OPEN'
+        v14_closed = MagicMock(spec=['state'])
+        v14_closed.state = MagicMock()
+        v14_closed.state.name = 'CLOSED'
+        self.assertTrue(TunnelEngine._is_ws_open(v14_open))
+        self.assertFalse(TunnelEngine._is_ws_open(v14_closed))
+
+    @patch('websockets.connect', new_callable=AsyncMock)
+    async def test_connect_relay_headers_kwarg(self, mock_ws_connect):
+        await self.engine.connect_relay("ws://relay", extra_headers={"X-Agent-ID": "1"})
+        kwargs = mock_ws_connect.call_args.kwargs
+        self.assertTrue("additional_headers" in kwargs or "extra_headers" in kwargs)
+
 if __name__ == '__main__':
     unittest.main()

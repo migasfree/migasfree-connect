@@ -85,7 +85,7 @@ This will:
 2. Install dependencies:
 
    ```cmd
-   pip install requests websockets urllib3
+   pip install cryptography requests websockets urllib3
    ```
 
 3. Copy the script to a directory in your PATH

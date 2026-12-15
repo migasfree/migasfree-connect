@@ -4,7 +4,7 @@ REM Run this script as Administrator
 
 setlocal EnableDelayedExpansion
 
-set "INSTALL_DIR=%PROGRAMDATA%\migasfree-connect"
+set "INSTALL_DIR=%ProgramFiles%\migasfree-connect"
 
 echo.
 echo ============================================
@@ -38,7 +38,7 @@ echo ============================================
 echo.
 echo NOTE: Python dependencies were not removed.
 echo If you want to remove them, run:
-echo   pip uninstall requests websockets urllib3
+echo   pip uninstall cryptography requests websockets urllib3
 echo.
 echo NOTE: The PATH entry was not removed automatically.
 echo You may want to remove %INSTALL_DIR% from your system PATH.

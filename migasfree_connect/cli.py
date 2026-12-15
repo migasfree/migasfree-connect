@@ -1,18 +1,17 @@
 
-import asyncio
 import argparse
-import sys
-import logging
-import uuid
+import asyncio
 import json
-import websockets
-from typing import Optional, List
+import sys
+import uuid
+from contextlib import suppress
+from typing import Optional
 
 from .auth import check_credentials
 from .launcher import execute_client
 from .manager import ManagerClient
 from .ssl_config import to_bool
-from .tunnel import WEBSOCKET_CONFIG, TunnelEngine
+from .tunnel import TunnelEngine
 
 # Try migasfree-client integration
 try:
@@ -20,19 +19,25 @@ try:
     from migasfree_client.utils import get_config
 
     _client_conf = get_config(settings.CONF_FILE, 'client')
-    FQDN = _client_conf.get('server', '')
+    FQDN = (_client_conf.get('server') or '').strip()
     VERIFY_HOSTNAME = to_bool(_client_conf.get('verify_hostname', True), default=True)
 except ImportError:
     FQDN = ''
     VERIFY_HOSTNAME = True
 
-async def execute_remote_command(engine: TunnelEngine, manager: ManagerClient, command: str) -> int:
+
+async def execute_remote_command(
+    engine: TunnelEngine,
+    manager: ManagerClient,
+    command: str,
+    agent_id: Optional[str] = None,
+) -> int:
     """Executes a command on the remote agent directly via WebSocket."""
     print('=' * 70)
     print('🔧 Remote Command Execution')
     print('=' * 70)
 
-    agent = await manager.select_agent()
+    agent = await manager.select_agent(agent_id)
     if not agent:
         return 1
 
@@ -46,49 +51,53 @@ async def execute_remote_command(engine: TunnelEngine, manager: ManagerClient, c
     print(f'✅ Command: {command}')
     print()
 
-    connect_kwargs = WEBSOCKET_CONFIG.copy()
-    ssl_ctx = engine._get_ssl_context()
-    if ssl_ctx:
-        connect_kwargs['ssl'] = ssl_ctx
+    extra_headers = {'X-Agent-ID': str(agent['id'])}
+    if 'server_ip' in agent:
+        extra_headers['X-Server-IP'] = agent['server_ip']
 
+    ws = None
     try:
-        async with websockets.connect(relay_url, **connect_kwargs) as ws:
-            await ws.send(json.dumps({'type': 'connect_client', 'mode': 'exec'}))
-            await ws.recv()
+        ws = await engine.connect_relay(relay_url, extra_headers=extra_headers)
+        await ws.send(json.dumps({'type': 'connect_client', 'mode': 'exec'}))
+        await asyncio.wait_for(ws.recv(), timeout=10)
 
-            await ws.send(json.dumps({
-                'type': 'execute_command',
-                'id': agent['id'],
-                'exec_id': exec_id,
-                'command': command,
-                'client_cn': engine.client_cn,
-            }))
+        await ws.send(json.dumps({
+            'type': 'execute_command',
+            'id': agent['id'],
+            'exec_id': exec_id,
+            'command': command,
+            'client_cn': engine.client_cn,
+        }))
 
-            resp = await ws.recv()
-            resp_data = json.loads(resp)
-            if resp_data.get('type') != 'exec_started':
-                print(f"❌ Error: {resp_data.get('error', 'Unexpected response')}")
+        resp = await asyncio.wait_for(ws.recv(), timeout=10)
+        resp_data = json.loads(resp)
+        if resp_data.get('type') != 'exec_started':
+            print(f"❌ Error: {resp_data.get('error', 'Unexpected response')}")
+            return 1
+
+        print('✅ Execution started\n' + '-' * 70)
+        exit_code = None
+        async for message_raw in ws:
+            message = json.loads(message_raw)
+            msg_type = message.get('type')
+            if msg_type == 'exec_output':
+                print(message.get('data', ''), end='', flush=True)
+            elif msg_type == 'exec_complete':
+                exit_code = message.get('exit_code', 0)
+                break
+            elif msg_type == 'exec_error':
+                print(f'\n❌ Execution error: {message.get("error")}')
                 return 1
 
-            print('✅ Execution started\n' + '-' * 70)
-            exit_code = None
-            async for message_raw in ws:
-                message = json.loads(message_raw)
-                msg_type = message.get('type')
-                if msg_type == 'exec_output':
-                    print(message.get('data', ''), end='', flush=True)
-                elif msg_type == 'exec_complete':
-                    exit_code = message.get('exit_code', 0)
-                    break
-                elif msg_type == 'exec_error':
-                    print(f'\n❌ Execution error: {message.get("error")}')
-                    return 1
-            
-            print('\n' + '-' * 70)
-            return exit_code if exit_code is not None else 1
+        print('\n' + '-' * 70)
+        return exit_code if exit_code is not None else 1
     except Exception as e:
         print(f'❌ Error: {e}')
         return 1
+    finally:
+        if ws is not None:
+            with suppress(Exception):
+                await ws.close()
 
 async def run_cli():
     parser = argparse.ArgumentParser(description='Migasfree Connect - Multi-protocol Tunnel Client')
@@ -122,7 +131,7 @@ async def run_cli():
     engine = TunnelEngine(args.port, args.type, cert, key, ca, verify_hostname=args.verify_hostname)
 
     if args.type == 'exec':
-        return await execute_remote_command(engine, manager, args.exec_command)
+        return await execute_remote_command(engine, manager, args.exec_command, args.agent)
 
     # 3. Connect Flow
     print('=' * 70)
@@ -135,9 +144,8 @@ async def run_cli():
 
     try:
         await engine.start(agent)
-        await asyncio.sleep(0.5)
-        
-        loop = asyncio.get_event_loop()
+
+        loop = asyncio.get_running_loop()
         exit_code = await loop.run_in_executor(
             None, execute_client, args.type, engine.local_port, args.user, [args.command] if args.command else None
         )
