@@ -30,9 +30,10 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
 
     def test_get_ssl_context_wss(self):
         self.engine.relay_url = "wss://relay.example.com"
-        with patch('ssl.create_default_context') as mock_ctx:
-            ctx = self.engine._get_ssl_context()
-            self.assertIsNotNone(ctx)
+        ctx = self.engine._get_ssl_context()
+        self.assertIsNotNone(ctx)
+        self.assertEqual(ctx.verify_mode, __import__('ssl').CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
 
     async def test_start_fail_no_relay(self):
         with self.assertRaises(ValueError):
@@ -98,7 +99,15 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         self.engine.ca = None
         ctx = self.engine._get_ssl_context()
         self.assertIsNotNone(ctx)
-        self.assertEqual(ctx.verify_mode, __import__('ssl').CERT_NONE)
+        self.assertEqual(ctx.verify_mode, __import__('ssl').CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+
+    def test_get_ssl_context_no_verify_hostname_without_ca_raises(self):
+        self.engine.relay_url = "wss://relay"
+        self.engine.ca = None
+        self.engine.verify_hostname = False
+        with self.assertRaises(ValueError):
+            self.engine._get_ssl_context()
 
 if __name__ == '__main__':
     unittest.main()

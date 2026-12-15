@@ -57,7 +57,14 @@ class TestCLI(unittest.IsolatedAsyncioTestCase):
     async def test_run_cli_ssh(self, mock_stop, mock_exec_client, mock_start, mock_select, mock_creds, mock_args):
         # Setup mocks
         mock_args.return_value = MagicMock(
-            user="tux", type="ssh", agent="agent1", manager="http://manager", port=0, command=None, exec_command=None
+            user="tux",
+            type="ssh",
+            agent="agent1",
+            manager="http://manager",
+            port=0,
+            command=None,
+            exec_command=None,
+            verify_hostname=True,
         )
         mock_creds.return_value = ("cert", "key", "ca")
         mock_select.return_value = {"id": "agent1", "name": "Agent 1"}

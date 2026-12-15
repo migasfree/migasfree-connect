@@ -1,22 +1,42 @@
 
 import asyncio
 import logging
+from typing import List, Optional, Tuple, Union
+
 import requests
-from typing import Optional, Union, Tuple, List
+
+from .ssl_config import StrictSSLCompatAdapter
 
 logger = logging.getLogger(__name__)
 CONNECTION_TIMEOUT = 5
 
+
 class ManagerClient:
-    def __init__(self, manager_url: str, cert: Optional[str] = None, key: Optional[str] = None, ca: Optional[str] = None):
+    def __init__(
+        self,
+        manager_url: str,
+        cert: Optional[str] = None,
+        key: Optional[str] = None,
+        ca: Optional[str] = None,
+        verify_hostname: bool = True,
+    ) -> None:
         self.manager_url = manager_url.rstrip('/')
         self.cert = cert
         self.key = key
         self.ca = ca
+        self.verify_hostname = verify_hostname
+        self.session = requests.Session()
+        adapter = StrictSSLCompatAdapter(
+            verify_hostname=self.verify_hostname,
+            ca_file=self.ca,
+            cert_file=self.cert,
+            key_file=self.key,
+        )
+        self.session.mount('https://', adapter)
 
     def _get_agents_request(self, verify: Union[str, bool], cert: Optional[Tuple[str, str]]) -> requests.Response:
         """Performs the synchronous request to get agents."""
-        return requests.get(
+        return self.session.get(
             f'{self.manager_url}/manager/v1/private/tunnel/agents',
             timeout=CONNECTION_TIMEOUT,
             verify=verify,
@@ -26,7 +46,7 @@ class ManagerClient:
     async def get_agents(self) -> List[dict]:
         """Queries the Manager for available agents."""
         try:
-            verify_param = self.ca if self.ca else False
+            verify_param: Union[str, bool] = self.ca if self.ca else True
             cert_param = (self.cert, self.key) if self.cert and self.key else None
 
             loop = asyncio.get_event_loop()

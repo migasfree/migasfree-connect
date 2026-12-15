@@ -17,7 +17,7 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         self.manager_url = "https://manager.example.com"
         self.client = ManagerClient(self.manager_url)
 
-    @patch('requests.get')
+    @patch('requests.Session.get')
     async def test_get_agents_success(self, mock_get):
         # Mock successful response
         mock_resp = MagicMock()
@@ -35,8 +35,9 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(agents), 2)
         self.assertEqual(agents[0]["name"], "Agent 1")
         mock_get.assert_called_once()
+        self.assertIs(mock_get.call_args.kwargs['verify'], True)
 
-    @patch('requests.get')
+    @patch('requests.Session.get')
     async def test_get_agents_failure(self, mock_get):
         import requests
         mock_get.side_effect = requests.RequestException("Connection error")
@@ -44,6 +45,10 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         agents = await self.client.get_agents()
         
         self.assertEqual(agents, [])
+
+    def test_init_verify_hostname_false_without_ca_fails_closed(self):
+        with self.assertRaises(ValueError):
+            ManagerClient(self.manager_url, verify_hostname=False)
 
     @patch('migasfree_connect.manager.ManagerClient.get_agents', new_callable=AsyncMock)
     async def test_select_agent_direct(self, mock_get_agents):

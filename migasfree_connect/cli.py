@@ -9,17 +9,22 @@ import websockets
 from typing import Optional, List
 
 from .auth import check_credentials
-from .manager import ManagerClient
-from .tunnel import TunnelEngine, WEBSOCKET_CONFIG
 from .launcher import execute_client
+from .manager import ManagerClient
+from .ssl_config import to_bool
+from .tunnel import WEBSOCKET_CONFIG, TunnelEngine
 
 # Try migasfree-client integration
 try:
     from migasfree_client import settings
     from migasfree_client.utils import get_config
-    FQDN = get_config(settings.CONF_FILE, 'client').get('server', '')
+
+    _client_conf = get_config(settings.CONF_FILE, 'client')
+    FQDN = _client_conf.get('server', '')
+    VERIFY_HOSTNAME = to_bool(_client_conf.get('verify_hostname', True), default=True)
 except ImportError:
     FQDN = ''
+    VERIFY_HOSTNAME = True
 
 async def execute_remote_command(engine: TunnelEngine, manager: ManagerClient, command: str) -> int:
     """Executes a command on the remote agent directly via WebSocket."""
@@ -94,6 +99,13 @@ async def run_cli():
     parser.add_argument('-p', '--port', type=int, default=0, help='Local port')
     parser.add_argument('-c', '--command', help='Remote command (SSH only)')
     parser.add_argument('-e', '--exec-command', help='Remote command (exec mode)')
+    parser.add_argument(
+        '--no-verify-hostname',
+        action='store_false',
+        dest='verify_hostname',
+        default=VERIFY_HOSTNAME,
+        help='Disable TLS hostname verification (requires trusted CA certificate)',
+    )
     
     args = parser.parse_args()
     
@@ -106,8 +118,8 @@ async def run_cli():
     cert, key, ca = check_credentials(args.manager)
     
     # 2. Engines
-    manager = ManagerClient(args.manager, cert, key, ca)
-    engine = TunnelEngine(args.port, args.type, cert, key, ca)
+    manager = ManagerClient(args.manager, cert, key, ca, verify_hostname=args.verify_hostname)
+    engine = TunnelEngine(args.port, args.type, cert, key, ca, verify_hostname=args.verify_hostname)
 
     if args.type == 'exec':
         return await execute_remote_command(engine, manager, args.exec_command)

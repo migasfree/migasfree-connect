@@ -10,6 +10,7 @@ from contextlib import suppress
 from typing import Dict, List, Optional, Tuple, Union
 
 import websockets
+from .ssl_config import SSLConfig
 from .utils.crypto import extract_cn_from_cert
 
 logger = logging.getLogger(__name__)
@@ -33,12 +34,14 @@ class TunnelEngine:
         cert: Optional[str] = None,
         key: Optional[str] = None,
         ca: Optional[str] = None,
+        verify_hostname: bool = True,
     ):
         self.local_port = local_port
         self.service = service
         self.cert = cert
         self.key = key
         self.ca = ca
+        self.verify_hostname = verify_hostname
         self.client_cn = extract_cn_from_cert(self.cert) if self.cert else None
         
         self.active = False
@@ -88,21 +91,16 @@ class TunnelEngine:
             print('🔌 Tunnel closed')
 
     def _get_ssl_context(self) -> Optional[ssl.SSLContext]:
-        if not self.relay_url.startswith('wss://'):
+        if not self.relay_url or not self.relay_url.startswith('wss://'):
             return None
-            
-        if self.ca:
-            ssl_context = ssl.create_default_context()
-            ssl_context.load_verify_locations(cafile=self.ca)
-        else:
-            ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            ssl_context.check_hostname = False
-            ssl_context.verify_mode = ssl.CERT_NONE
 
-        if self.cert and self.key:
-            ssl_context.load_cert_chain(certfile=self.cert, keyfile=self.key)
-        
-        return ssl_context
+        ssl_config = SSLConfig(
+            key_file=self.key,
+            cert_file=self.cert,
+            ca_file=self.ca,
+            verify_hostname=self.verify_hostname,
+        )
+        return ssl_config.context
 
     async def _handle_tcp_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         tunnel_id = f'cli-{uuid.uuid4()}'
