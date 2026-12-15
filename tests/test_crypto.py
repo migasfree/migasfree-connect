@@ -39,29 +39,32 @@ class TestExtractCN(unittest.TestCase):
             x509.NameAttribute(NameOID.COMMON_NAME, 'agent-name'),
             x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'migasfree'),
         ])
-        with tempfile.NamedTemporaryFile(suffix='.pem') as tmp:
-            tmp.write(pem)
-            tmp.flush()
-            self.assertEqual(mfc.extract_cn_from_cert(tmp.name), 'agent-name')
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cert_path = os.path.join(tmpdir, 'cert.pem')
+            with open(cert_path, 'wb') as f:
+                f.write(pem)
+            self.assertEqual(mfc.extract_cn_from_cert(cert_path), 'agent-name')
 
     def test_extract_cn_fallback_without_cn(self):
         pem = _create_self_signed_pem([
             x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'migasfree'),
         ])
-        with tempfile.NamedTemporaryFile(suffix='.pem') as tmp:
-            tmp.write(pem)
-            tmp.flush()
-            self.assertEqual(mfc.extract_cn_from_cert(tmp.name), 'O=migasfree')
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cert_path = os.path.join(tmpdir, 'cert.pem')
+            with open(cert_path, 'wb') as f:
+                f.write(pem)
+            self.assertEqual(mfc.extract_cn_from_cert(cert_path), 'O=migasfree')
 
     def test_extract_cn_file_not_found(self):
         self.assertIsNone(mfc.extract_cn_from_cert('non_existent.pem'))
         self.assertIsNone(mfc.extract_cn_from_cert(''))
 
     def test_extract_cn_invalid_pem(self):
-        with tempfile.NamedTemporaryFile(suffix='.pem') as tmp:
-            tmp.write(b'not a valid certificate')
-            tmp.flush()
-            self.assertIsNone(mfc.extract_cn_from_cert(tmp.name))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cert_path = os.path.join(tmpdir, 'cert.pem')
+            with open(cert_path, 'wb') as f:
+                f.write(b'not a valid certificate')
+            self.assertIsNone(mfc.extract_cn_from_cert(cert_path))
 
 
 if __name__ == '__main__':

@@ -128,7 +128,7 @@ async def run_cli() -> int:
         level=logging.DEBUG if args.debug else logging.WARNING,
         format='%(levelname)s %(name)s: %(message)s',
     )
-    
+
     if args.type == 'ssh' and not args.user:
         parser.error('User required for SSH')
     if args.type == 'exec' and not args.exec_command:

@@ -52,7 +52,7 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
             json.dumps({"type": "tunnel_closed"})
         ]
         mock_ws_connect.return_value = mock_ws
-        
+
         # Mock StreamReader/Writer
         mock_reader = AsyncMock()
         mock_reader.read.side_effect = [b"World", b""] # Data TO websocket
@@ -63,14 +63,14 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         self.engine.active = True
         self.engine.selected_agent = {"id": "agent1", "relay": "ws://relay"}
         self.engine.relay_url = "ws://relay"
-        
+
         await self.engine._handle_tcp_client(mock_reader, mock_writer)
-        
+
         # Check if "World" was sent to WS (hex encoded)
         # One of the calls to ws.send should contain "576f726c64"
         sent_messages = [json.loads(c.args[0]) for c in mock_ws.send.call_args_list]
         self.assertTrue(any(m.get("data") == "576f726c64" for m in sent_messages if m.get("type") == "tunnel_data"))
-        
+
         # Check if "Hello" (from WS) was written to TCP
         mock_writer.write.assert_called_with(b"Hello")
 
@@ -78,7 +78,7 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         self.engine.server = MagicMock()
         self.engine.server.wait_closed = AsyncMock()
         self.engine.active = True
-        
+
         # Mock active connections
         mock_ws = AsyncMock()
         mock_writer = MagicMock()
@@ -86,7 +86,7 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         self.engine.active_connections = {
             "t1": {"ws": mock_ws, "writer": mock_writer, "tasks": [MagicMock()]}
         }
-        
+
         await self.engine.stop()
         self.assertFalse(self.engine.active)
         mock_ws.close.assert_called_once()

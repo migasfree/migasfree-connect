@@ -96,26 +96,24 @@ class TestAuthCredentials(unittest.TestCase):
 
     def test_check_credentials_path_traversal_and_missing_scheme_rejected(self):
         for bad_url in ('https://..', 'https://.', 'manager.example.com'):
-            with (
-                patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit,
-                self.assertRaises(SystemExit),
+            with patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit, self.assertRaises(
+                SystemExit
             ):
                 check_credentials(bad_url)
             mock_exit.assert_called_once_with(1)
 
     def test_check_credentials_missing_p12_cert_or_key_exits(self):
         mock_p12 = MagicMock(cert=None, key=MagicMock())
-        with (
-            patch('migasfree_connect.auth.load_pkcs12', return_value=mock_p12),
-            patch('migasfree_connect.auth.getpass.getpass', return_value='pw'),
-            patch('migasfree_connect.auth.input', return_value='admin.p12'),
-            patch('migasfree_connect.auth.Path.exists', side_effect=[False, True]),
-            patch('migasfree_connect.auth.Path.is_file', return_value=True),
-            patch('migasfree_connect.auth.Path.mkdir'),
-            patch('migasfree_connect.auth.Path.read_bytes', return_value=b'P12'),
-            patch('migasfree_connect.auth.Path.home', return_value=Path('/tmp/home')),
-            patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit,
-            self.assertRaises(SystemExit),
+        with patch('migasfree_connect.auth.load_pkcs12', return_value=mock_p12), patch(
+            'migasfree_connect.auth.getpass.getpass', return_value='pw'
+        ), patch('migasfree_connect.auth.input', return_value='admin.p12'), patch(
+            'migasfree_connect.auth.Path.exists', side_effect=[False, True]
+        ), patch('migasfree_connect.auth.Path.is_file', return_value=True), patch(
+            'migasfree_connect.auth.Path.mkdir'
+        ), patch('migasfree_connect.auth.Path.read_bytes', return_value=b'P12'), patch(
+            'migasfree_connect.auth.Path.home', return_value=Path('/tmp/home')
+        ), patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit, self.assertRaises(
+            SystemExit
         ):
             check_credentials('https://manager.example.com')
         mock_exit.assert_called_once_with(1)

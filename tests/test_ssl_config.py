@@ -63,20 +63,13 @@ class TestBuildTlsContext(unittest.TestCase):
 
 class TestSSLConfig(unittest.TestCase):
     def test_incomplete_mtls_credentials_raises(self):
-        with (
-            tempfile.NamedTemporaryFile() as cert_tmp,
-            self.assertRaises(FileNotFoundError),
-        ):
+        with tempfile.NamedTemporaryFile() as cert_tmp, self.assertRaises(FileNotFoundError):
             SSLConfig(cert_file=cert_tmp.name, key_file='/nonexistent/key.pem', verify_hostname=True)
 
     @patch.object(ssl.SSLContext, 'load_cert_chain')
     @patch.object(ssl.SSLContext, 'load_verify_locations')
     def test_mtls_enabled_with_ca_and_client_certs(self, mock_verify, mock_chain):
-        with (
-            tempfile.NamedTemporaryFile() as ca_tmp,
-            tempfile.NamedTemporaryFile() as cert_tmp,
-            tempfile.NamedTemporaryFile() as key_tmp,
-        ):
+        with tempfile.NamedTemporaryFile() as ca_tmp, tempfile.NamedTemporaryFile() as cert_tmp, tempfile.NamedTemporaryFile() as key_tmp:
             cfg = SSLConfig(
                 key_file=key_tmp.name,
                 cert_file=cert_tmp.name,

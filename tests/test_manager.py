@@ -30,7 +30,7 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         mock_get.return_value = mock_resp
 
         agents = await self.client.get_agents()
-        
+
         self.assertEqual(len(agents), 2)
         self.assertEqual(agents[0]["name"], "Agent 1")
         mock_get.assert_called_once()
@@ -42,7 +42,7 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         mock_get.side_effect = requests.RequestException("Connection error")
 
         agents = await self.client.get_agents()
-        
+
         self.assertEqual(agents, [])
 
     def test_init_verify_hostname_false_without_ca_fails_closed(self):
@@ -54,7 +54,7 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         mock_get_agents.return_value = [
             {"id": "cid-123", "name": "Test Agent"}
         ]
-        
+
         agent = await self.client.select_agent("cid-123")
         self.assertEqual(agent["name"], "Test Agent")
 
@@ -63,7 +63,7 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
         mock_get_agents.return_value = [
             {"id": "1", "name": "Only Agent"}
         ]
-        
+
         agent = await self.client.select_agent()
         self.assertEqual(agent["name"], "Only Agent")
 
@@ -74,7 +74,7 @@ class TestManagerClient(unittest.IsolatedAsyncioTestCase):
             {"id": 1, "name": "Agent 1"},
             {"id": 2, "name": "Agent 2"}
         ]
-        
+
         agent = await self.client.select_agent()
         self.assertEqual(agent["name"], "Agent 2")
 
