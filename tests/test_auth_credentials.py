@@ -22,7 +22,9 @@ class TestAuthCredentials(unittest.TestCase):
     def test_check_credentials_ipv6_sanitizes_colons(self):
         with patch('migasfree_connect.auth.Path.exists', return_value=True), patch('migasfree_connect.auth.Path.mkdir'):
             cert, _key, _ca = check_credentials('https://[::1]:8443')
-            self.assertNotIn(':', str(cert))
+            self.assertIsNotNone(cert)
+            self.assertEqual(Path(str(cert)).parent.name, '__1')
+            self.assertNotIn(':', Path(str(cert)).parent.name)
 
     def test_check_credentials_extraction(self):
         """Test full P12 extraction flow using cryptography library mocks."""
@@ -83,14 +85,18 @@ class TestAuthCredentials(unittest.TestCase):
             mock_exists.side_effect = [False, True]
             mock_exit.side_effect = SystemExit
 
-            with patch('migasfree_connect.auth.Path.home', return_value=Path('/tmp/home')), self.assertRaises(SystemExit):
+            with patch('migasfree_connect.auth.Path.home', return_value=Path('/tmp/home')), self.assertRaises(
+                SystemExit
+            ):
                 check_credentials('https://manager.example.com')
 
             mock_exit.assert_called_once_with(1)
 
     def test_check_credentials_invalid_url(self):
         """Test that an empty manager URL calls sys.exit."""
-        with patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit, patch('migasfree_connect.auth.Path.mkdir'), self.assertRaises(SystemExit):
+        with patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit, patch(
+            'migasfree_connect.auth.Path.mkdir'
+        ), self.assertRaises(SystemExit):
             check_credentials('https://')
         mock_exit.assert_called_once_with(1)
 
@@ -112,9 +118,7 @@ class TestAuthCredentials(unittest.TestCase):
             'migasfree_connect.auth.Path.mkdir'
         ), patch('migasfree_connect.auth.Path.read_bytes', return_value=b'P12'), patch(
             'migasfree_connect.auth.Path.home', return_value=Path('/tmp/home')
-        ), patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit, self.assertRaises(
-            SystemExit
-        ):
+        ), patch('migasfree_connect.auth.sys.exit', side_effect=SystemExit) as mock_exit, self.assertRaises(SystemExit):
             check_credentials('https://manager.example.com')
         mock_exit.assert_called_once_with(1)
 
