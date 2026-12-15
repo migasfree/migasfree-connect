@@ -58,6 +58,9 @@ ruff check .
 
 # Format code
 ruff format .
+
+# Enable pre-commit hooks (runs ruff + mypy before each commit)
+pre-commit install
 ```
 
 ### Architectural Decisions

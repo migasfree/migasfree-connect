@@ -1,0 +1,22 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Ruff version (keep aligned with .venv / CI)
+    rev: v0.15.9
+    hooks:
+      # Run the linter.
+      - id: ruff-check
+        args: [--fix]
+      # Run the formatter.
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      # Run mypy locally to leverage installed virtual environment dependencies.
+      - id: mypy
+        name: mypy
+        entry: >-
+          python3 -c "import os, shutil, subprocess, sys; exe = shutil.which('mypy') or next((p for p in ('.venv/bin/mypy', '.venv/Scripts/mypy.exe') if os.path.isfile(p)), None); sys.exit(subprocess.call([exe, 'migasfree_connect']) if exe else 'mypy not found in PATH or .venv')"
+        language: system
+        types: [python]
+        pass_filenames: false
+        always_run: true
