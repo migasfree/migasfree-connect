@@ -79,10 +79,10 @@ REM Create batch wrapper for easy execution
     echo python "%%~dp0%SCRIPT_NAME%.py" %%*
 ) > "%INSTALL_DIR%\%SCRIPT_NAME%.bat"
 
-REM Add to Machine PATH idempotently without truncating
+REM Add to Machine PATH idempotently while preserving REG_EXPAND_SZ
 echo.
 echo Adding to PATH...
-powershell -NoProfile -Command "$dir = '%INSTALL_DIR%'; $p = [Environment]::GetEnvironmentVariable('Path', 'Machine'); $parts = @(); if ($p) { $parts = $p.Split(';') | Where-Object { $_ -and $_.TrimEnd('\') -ne $dir.TrimEnd('\') } }; $parts += $dir; [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'Machine')" >nul 2>&1
+powershell -NoProfile -Command "$dir = '%INSTALL_DIR%'; $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment', $true); $p = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); $parts = @(); if ($p) { $parts = $p.Split(';') | Where-Object { $_ -and $_.TrimEnd('\') -ne $dir.TrimEnd('\') } }; $parts += $dir; $key.SetValue('Path', ($parts -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString); $key.Close()" >nul 2>&1
 if %errorlevel% equ 0 (
     echo       Added %INSTALL_DIR% to system PATH.
 ) else (

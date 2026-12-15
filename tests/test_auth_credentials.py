@@ -19,6 +19,11 @@ class TestAuthCredentials(unittest.TestCase):
             self.assertTrue(str(cert).endswith('cert.pem'))
             self.assertTrue(str(key).endswith('key.pem'))
 
+    def test_check_credentials_ipv6_sanitizes_colons(self):
+        with patch('migasfree_connect.auth.Path.exists', return_value=True), patch('migasfree_connect.auth.Path.mkdir'):
+            cert, _key, _ca = check_credentials('https://[::1]:8443')
+            self.assertNotIn(':', str(cert))
+
     def test_check_credentials_extraction(self):
         """Test full P12 extraction flow using cryptography library mocks."""
         # Build a realistic P12 mock

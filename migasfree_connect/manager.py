@@ -34,6 +34,10 @@ class ManagerClient:
         )
         self.session.mount('https://', adapter)
 
+    def close(self) -> None:
+        """Closes the underlying HTTP session."""
+        self.session.close()
+
     def _get_agents_request(self, verify: Union[str, bool], cert: Optional[Tuple[str, str]]) -> requests.Response:
         """Performs the synchronous request to get agents."""
         return self.session.get(
@@ -58,7 +62,10 @@ class ManagerClient:
             )
             resp.raise_for_status()
             data = resp.json()
-            return data.get('agents', [])
+            if not isinstance(data, dict):
+                return []
+            agents = data.get('agents', [])
+            return agents if isinstance(agents, list) else []
         except requests.RequestException as e:
             logger.error(f"Error contacting Manager: {e}")
             print(f'❌ Error contacting Manager: {e}')
@@ -77,9 +84,9 @@ class ManagerClient:
         if target_agent_id:
             target = target_agent_id[4:] if target_agent_id.startswith('CID-') else target_agent_id
             for agent in agents:
-                agent_id = str(agent['id'])
+                agent_id = str(agent.get('id', ''))
                 if target == agent_id or target_agent_id == agent_id:
-                    print(f'\n✅ Agent selected: {agent["name"]}')
+                    print(f'\n✅ Agent selected: {agent.get("name", agent_id)}')
                     return agent
             print(f'❌ Agent {target_agent_id} not found')
             return None

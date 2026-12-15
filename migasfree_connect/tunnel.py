@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 import websockets
+
 from .ssl_config import SSLConfig
 from .utils.crypto import extract_cn_from_cert
 
@@ -43,7 +44,7 @@ class TunnelEngine:
         self.ca = ca
         self.verify_hostname = verify_hostname
         self.client_cn = extract_cn_from_cert(self.cert) if self.cert else None
-        
+
         self.active = False
         self.server: Optional[asyncio.AbstractServer] = None
         self.active_connections: Dict[str, dict] = {}
@@ -101,7 +102,6 @@ class TunnelEngine:
                 with suppress(Exception):
                     writer.close()
                     await writer.wait_closed()
-        
         self.active_connections.clear()
         if self.server:
             self.server.close()
@@ -110,7 +110,7 @@ class TunnelEngine:
 
     def _get_ssl_context(self, relay_url: Optional[str] = None) -> Optional[ssl.SSLContext]:
         target_url = relay_url if relay_url is not None else self.relay_url
-        if not target_url or not target_url.startswith('wss://'):
+        if not target_url or urlparse(target_url).scheme != 'wss':
             return None
 
         ssl_config = SSLConfig(
@@ -166,8 +166,8 @@ class TunnelEngine:
                 raise ValueError('TunnelEngine is not started with a valid agent/relay')
 
             extra_headers = {'X-Agent-ID': str(self.selected_agent['id'])}
-            if 'server_ip' in self.selected_agent:
-                extra_headers['X-Server-IP'] = self.selected_agent['server_ip']
+            if self.selected_agent.get('server_ip'):
+                extra_headers['X-Server-IP'] = str(self.selected_agent['server_ip'])
 
             ws = await self.connect_relay(self.relay_url, extra_headers=extra_headers)
 
@@ -233,7 +233,8 @@ class TunnelEngine:
                 await asyncio.gather(*pending, return_exceptions=True)
 
         except Exception as e:
-            if self.active: logger.error(f"Tunnel error: {e}")
+            if self.active:
+                logger.error(f"Tunnel error: {e}")
         finally:
             self.active_connections.pop(tunnel_id, None)
             if ws:

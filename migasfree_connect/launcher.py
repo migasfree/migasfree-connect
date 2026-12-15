@@ -101,11 +101,9 @@ class FallbackLauncher(BaseLauncher):
         print('⚠️  Service has no predefined client')
         print(f'   Tunnel available at localhost:{self.local_port}')
         print('   Press Ctrl+C to close...')
-        try:
+        with suppress(KeyboardInterrupt):
             while True:
                 time.sleep(1)
-        except KeyboardInterrupt:
-            pass
         return None
 
     def install_hint(self) -> str:
@@ -185,10 +183,8 @@ async def execute_client_async(
         print('⚠️  Service has no predefined client')
         print(f'   Tunnel available at localhost:{local_port}')
         print('   Press Ctrl+C to close...')
-        try:
+        with suppress(asyncio.CancelledError):
             await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            pass
         return 0
 
     cmd = launcher.build_command()

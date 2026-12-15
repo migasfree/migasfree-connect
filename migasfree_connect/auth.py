@@ -34,7 +34,8 @@ def check_credentials(
         sys.exit(1)
 
     base_dir = Path.home() / '.migasfree-connect'
-    cert_dir = base_dir / fqdn
+    safe_fqdn = fqdn.replace(':', '_')
+    cert_dir = base_dir / safe_fqdn
     if base_dir.resolve() not in cert_dir.resolve().parents:
         print('❌ Invalid Manager hostname.')
         sys.exit(1)
@@ -102,6 +103,6 @@ def check_credentials(
         ca_result = str(ca_file) if ca_file.exists() and ca_file.stat().st_size > 0 else None
         return str(cert_file), str(key_file), ca_result
 
-    except (ValueError, TypeError) as e:
+    except (OSError, ValueError, TypeError) as e:
         print(f'❌ Error extracting certificates. Wrong password or invalid P12 file?\n{e}')
         sys.exit(1)

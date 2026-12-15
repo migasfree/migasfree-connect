@@ -63,9 +63,11 @@ class TestBuildTlsContext(unittest.TestCase):
 
 class TestSSLConfig(unittest.TestCase):
     def test_incomplete_mtls_credentials_raises(self):
-        with tempfile.NamedTemporaryFile() as cert_tmp:
-            with self.assertRaises(FileNotFoundError):
-                SSLConfig(cert_file=cert_tmp.name, key_file='/nonexistent/key.pem', verify_hostname=True)
+        with (
+            tempfile.NamedTemporaryFile() as cert_tmp,
+            self.assertRaises(FileNotFoundError),
+        ):
+            SSLConfig(cert_file=cert_tmp.name, key_file='/nonexistent/key.pem', verify_hostname=True)
 
     @patch.object(ssl.SSLContext, 'load_cert_chain')
     @patch.object(ssl.SSLContext, 'load_verify_locations')

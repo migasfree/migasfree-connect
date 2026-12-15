@@ -19,10 +19,10 @@ try:
     from migasfree_client import settings
     from migasfree_client.utils import get_config
 
-    _client_conf = get_config(settings.CONF_FILE, 'client')
+    _client_conf = get_config(settings.CONF_FILE, 'client') or {}
     FQDN = (_client_conf.get('server') or '').strip()
     VERIFY_HOSTNAME = to_bool(_client_conf.get('verify_hostname', True), default=True)
-except ImportError:
+except Exception:
     FQDN = ''
     VERIFY_HOSTNAME = True
 
@@ -54,14 +54,18 @@ async def execute_remote_command(
     print()
 
     extra_headers = {'X-Agent-ID': str(agent['id'])}
-    if 'server_ip' in agent:
-        extra_headers['X-Server-IP'] = agent['server_ip']
+    if agent.get('server_ip'):
+        extra_headers['X-Server-IP'] = str(agent['server_ip'])
 
     ws = None
     try:
         ws = await engine.connect_relay(relay_url, extra_headers=extra_headers)
         await ws.send(json.dumps({'type': 'connect_client', 'mode': 'exec'}))
-        await asyncio.wait_for(ws.recv(), timeout=10)
+        ack_raw = await asyncio.wait_for(ws.recv(), timeout=10)
+        ack_data = json.loads(ack_raw)
+        if ack_data.get('type') == 'error':
+            print(f"❌ Error: {ack_data.get('message', 'Relay rejected connection')}")
+            return 1
 
         await ws.send(json.dumps({
             'type': 'execute_command',
@@ -78,14 +82,14 @@ async def execute_remote_command(
             return 1
 
         print('✅ Execution started\n' + '-' * 70)
-        exit_code = None
+        exit_code: Optional[int] = None
         async for message_raw in ws:
             message = json.loads(message_raw)
             msg_type = message.get('type')
             if msg_type == 'exec_output':
                 print(message.get('data', ''), end='', flush=True)
             elif msg_type == 'exec_complete':
-                exit_code = message.get('exit_code', 0)
+                exit_code = int(message.get('exit_code', 0))
                 break
             elif msg_type == 'exec_error':
                 print(f'\n❌ Execution error: {message.get("error")}')
@@ -132,32 +136,39 @@ async def run_cli() -> int:
 
     # 1. Credentials
     cert, key, ca = check_credentials(args.manager)
-    
+
     # 2. Engines
-    manager = ManagerClient(args.manager, cert, key, ca, verify_hostname=args.verify_hostname)
-    engine = TunnelEngine(args.port, args.type, cert, key, ca, verify_hostname=args.verify_hostname)
-
-    if args.type == 'exec':
-        return await execute_remote_command(engine, manager, args.exec_command, args.agent)
-
-    # 3. Connect Flow
-    print('=' * 70)
-    print(f'🔐 Tunnel {args.type.upper()} over WebSocket')
-    print('=' * 70)
-
-    agent = await manager.select_agent(args.agent)
-    if not agent:
+    try:
+        manager = ManagerClient(args.manager, cert, key, ca, verify_hostname=args.verify_hostname)
+        engine = TunnelEngine(args.port, args.type, cert, key, ca, verify_hostname=args.verify_hostname)
+    except (ValueError, FileNotFoundError) as exc:
+        print(f'❌ Configuration error: {exc}')
         return 1
 
     try:
-        await engine.start(agent)
-        exit_code = await execute_client_async(
-            args.type, engine.local_port, args.user, [args.command] if args.command else None
-        )
-        print(f'\n✅ Session {args.type.upper()} finished')
-        return exit_code
+        if args.type == 'exec':
+            return await execute_remote_command(engine, manager, args.exec_command, args.agent)
+
+        # 3. Connect Flow
+        print('=' * 70)
+        print(f'🔐 Tunnel {args.type.upper()} over WebSocket')
+        print('=' * 70)
+
+        agent = await manager.select_agent(args.agent)
+        if not agent:
+            return 1
+
+        try:
+            await engine.start(agent)
+            exit_code = await execute_client_async(
+                args.type, engine.local_port, args.user, [args.command] if args.command else None
+            )
+            print(f'\n✅ Session {args.type.upper()} finished')
+            return exit_code
+        finally:
+            await engine.stop()
     finally:
-        await engine.stop()
+        manager.close()
 
 def main() -> None:
     try:

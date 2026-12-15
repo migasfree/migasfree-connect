@@ -1,15 +1,15 @@
 
-import sys
 import os
+import sys
 import unittest
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 # Add project root to path
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 sys.path.insert(0, project_root)
 
-from migasfree_connect.manager import ManagerClient
+from migasfree_connect.manager import ManagerClient  # noqa: E402
 
 class TestManagerClient(unittest.IsolatedAsyncioTestCase):
     def setUp(self):

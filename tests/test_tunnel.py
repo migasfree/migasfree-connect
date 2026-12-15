@@ -1,16 +1,16 @@
 
-import sys
-import os
-import unittest
 import json
-from unittest.mock import patch, MagicMock, AsyncMock
+import os
+import sys
+import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
 
 # Add project root to path
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 sys.path.insert(0, project_root)
 
-from migasfree_connect.tunnel import TunnelEngine
+from migasfree_connect.tunnel import TunnelEngine  # noqa: E402
 
 class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
 
@@ -28,7 +28,7 @@ class TestTunnelEngine(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ctx)
 
     def test_get_ssl_context_wss(self):
-        self.engine.relay_url = "wss://relay.example.com"
+        self.engine.relay_url = 'WSS://relay.example.com'
         ctx = self.engine._get_ssl_context()
         self.assertIsNotNone(ctx)
         self.assertEqual(ctx.verify_mode, __import__('ssl').CERT_REQUIRED)
